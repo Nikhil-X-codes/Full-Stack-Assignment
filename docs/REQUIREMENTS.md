@@ -1,6 +1,6 @@
 # Assignment coverage
 
-Source: user-provided FullStack Assignment.pdf, Ahoum SpiritualTech Full-Stack Developer Intern Assignment.
+Source: [FullStack-Assignment.pdf](FullStack-Assignment.pdf), Ahoum SpiritualTech Full-Stack Developer Intern Assignment.
 
 | Requirement | Implementation | Verification |
 |---|---|---|
@@ -18,11 +18,11 @@ Source: user-provided FullStack Assignment.pdf, Ahoum SpiritualTech Full-Stack D
 | Creator session CRUD | Creator studio + owner-scoped backend | CRUD/ownership tests |
 | Creator booking overview | Paginated owner-only attendee list | Cross-account visibility tests |
 | Responsive/error UX | Responsive CSS, forms, loading/empty/error views | Browser walkthrough passed at desktop and 390 px widths |
-| Stripe/Razorpay bonus | Razorpay test Checkout + server verification + optional webhook | Mocked API tests; webhook checked end to end; a real test payment needs your test keys |
+| Stripe/Razorpay bonus | Razorpay test Checkout + server verification + optional webhook | Mocked API tests; webhook checked end to end; test keys accepted by Razorpay; full test payment not yet recorded |
 | MinIO/S3 bonus | Private MinIO, validated upload, signed GET | Upload, signed read and access denial checked against running MinIO |
 | Rate limiting bonus | Nginx + atomic shared Redis windows | Per-user and proxy limits checked on the running stack |
 | README/.env.example | Root setup and provider instructions | Included |
 | Security/phase guide | SECURITY.md, docs/PHASES.md | Included |
-| GitHub repository deliverable | Source and CI workflow ready to push | User must create/push repository; no fabricated URL |
+| GitHub repository deliverable | github.com/Nikhil-X-codes/ahoum-sessions-marketplace | Source, history and CI workflow |
 
-This table maps implementation, not awarded marks. A Razorpay test payment must still be made with your test keys before you describe the project as fully integration-tested. See TEST_REPORT.md.
+A complete Razorpay test payment has not been recorded yet. See [TEST_REPORT.md](TEST_REPORT.md).

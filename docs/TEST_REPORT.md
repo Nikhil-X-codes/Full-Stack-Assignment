@@ -17,7 +17,8 @@ Checked 29 December 2026 on Windows 11 with Docker 29.9.3 and Compose 5.7.1. Onl
 | Razorpay webhook handling | Passed with locally signed events |
 | Razorpay's real payment window loads under the site's security policy | Passed with a placeholder key; no payment made |
 | GitHub sign-in and sign-out with a real account | Passed; login tokens are not readable by page scripts |
-| Razorpay test payment | **Not run**: needs Razorpay test keys |
+| Razorpay accepts the configured test keys | Passed |
+| Complete Razorpay test payment | **Not run yet** |
 | GitHub Actions workflow | **Not run yet**: runs on the first push |
 | Public deployment | Not done |
 

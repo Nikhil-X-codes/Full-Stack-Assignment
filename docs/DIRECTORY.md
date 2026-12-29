@@ -1,6 +1,6 @@
 # Directories and file names
 
-All paths are relative to the ahoum-marketplace folder inside the ZIP.
+All paths are relative to the repository root.
 
 | File | Purpose |
 |---|---|
@@ -48,6 +48,7 @@ All paths are relative to the ahoum-marketplace folder inside the ZIP.
 | `docs/ARCHITECTURE.md` | Documentation / original assignment |
 | `docs/DIRECTORY.md` | Documentation / original assignment |
 | `docs/FullStack-Assignment.pdf` | Documentation / original assignment |
+| `docs/screenshots/` | Screenshots used in the README |
 | `docs/PHASES.md` | Documentation / original assignment |
 | `docs/REFERENCES.md` | Documentation / original assignment |
 | `docs/REQUIREMENTS.md` | Documentation / original assignment |

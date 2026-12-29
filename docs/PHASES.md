@@ -1,92 +1,56 @@
-# Phase-by-phase work guide
+# Build phases
 
-The code for every phase is already included. Follow these phases to understand it, configure your accounts and verify the final submission. Suggested commit messages are for your own implementation history; the archive does not fabricate Git commits.
+The project is divided into eight phases. Each one lists what it delivers, where the code is and how to check it. Setup steps are in the [README](../README.md).
 
-## Phase 1 · Workspace and infrastructure
+| Phase | Delivers | Main code |
+|---|---|---|
+| 1. Infrastructure | Six services started with one command | `compose.yaml`, Dockerfiles, `nginx/default.conf` |
+| 2. Catalog | Database schema, public catalog, search, session detail | `backend/market/models.py`, `serializers.py`, `views.py` |
+| 3. Authentication and profile | GitHub OAuth, JWT cookies, refresh, logout, profile | `backend/market/auth.py`, `views.py`, `frontend/src/api.js` |
+| 4. Creator studio | Creator role and session management | `backend/market/views.py`, `frontend/src/main.jsx` |
+| 5. Booking and dashboards | Safe booking, user and creator dashboards | `backend/market/services.py` |
+| 6. Payments (bonus) | Razorpay test payments | `backend/market/payments.py`, `services.py`, `frontend/src/razorpay.js` |
+| 7. Image uploads (bonus) | Private MinIO storage with signed links | `backend/market/storage.py`, `views.py` |
+| 8. Security and testing | Rate limits, tests, CI, documentation | `backend/market/throttle.py`, `backend/tests/`, `scripts/e2e.mjs` |
 
-**Goal:** understand the containers and start the catalog.
+## Acceptance checks
 
-Read compose.yaml, .env.example, nginx/default.conf and the two Dockerfiles. Install Docker Desktop, extract the project, copy .env.example to .env, and run `docker compose up --build`. Open http://localhost:8080. Watch `docker compose ps` and `docker compose logs backend`. Explain why only the reverse proxy publishes a port and why the frontend has a separate Nginx container.
+**1. Infrastructure**
+- `docker compose up --build` starts all six services, and `/api/health/` returns 200.
+- Refreshing a page such as `/dashboard` loads the app.
+- Data survives `docker compose down` followed by `docker compose up`.
 
-**Acceptance:** all six services are running; backend is healthy; /api/health/ returns 200; catalog shows four samples; refreshing a client route loads the SPA. No GitHub/Razorpay keys are needed yet.
+**2. Catalog**
+- Only published, future sessions are listed.
+- Search and category filters work, and an empty result explains itself.
+- The detail page shows time, creator, price and remaining places.
 
-**Suggested commit:** `chore: bootstrap React Django PostgreSQL and Compose`
+**3. Authentication and profile**
+- Sign-in ends at My space; a missing or reused OAuth state is rejected.
+- Tokens are not readable by page scripts, and an expired access token is refreshed without signing in again.
+- Users can change their name and avatar but not their role.
 
-## Phase 2 · Database and public catalog
+**4. Creator studio**
+- A user cannot publish before becoming a creator.
+- A creator cannot see, edit or delete another creator's sessions through the management API.
+- Drafts stay out of the catalog. Negative prices, zero capacity and past start times are rejected.
 
-Read backend/market/models.py, migrations/0001_initial.py, serializers.py and SessionViewSet. Trace User → Session → Booking relationships. Open the catalog, filter a category, search a title, open session details and resize the browser to mobile width. Run `docker compose exec backend python manage.py makemigrations --check --dry-run`.
+**5. Booking and dashboards**
+- Two people booking the last place at the same moment produce one booking.
+- Booking twice returns the same booking, and creators cannot book their own sessions.
+- Time and price are locked once a session is booked.
 
-**Acceptance:** catalog returns only published future sessions; detail displays time, category, creator, price and available seats; searching empty results shows helpful text; database state survives compose down/up.
+**6. Payments**
+- The browser cannot set the price.
+- A forged, unpaid or mismatched payment never confirms a booking, and repeated confirmations have one effect.
+- Unpaid places are released after 30 minutes. Late payments are refunded if the place is gone.
 
-**Suggested commit:** `feat: add session schema catalog and detail pages`
+**7. Image uploads**
+- Valid JPEG, PNG and WebP files are accepted; renamed or oversized files are rejected.
+- Images cannot be opened without a signed link, and users cannot attach another account's image.
 
-## Phase 3 · OAuth, JWT and profile
+**8. Security and testing**
+- Requests over a rate limit receive HTTP 429.
+- The backend, frontend and end-to-end checks pass.
 
-Create the GitHub OAuth App using the README instructions. Add its client ID and secret; recreate backend. Read GithubStart, GithubCallback, auth.py and frontend/src/api.js. Sign in, update display name, upload a profile image after Phase 7, and sign out. Inspect the browser’s cookie storage: tokens should be HttpOnly. Observe that the network returns no JWT in JavaScript-readable login responses.
-
-**Acceptance:** invalid/missing state is rejected; successful login reaches My space; profile is private; general profile PATCH cannot change role; sign-out revokes refresh. Test an expired access token through the backend test suite and confirm automatic refresh behavior.
-
-**Suggested commit:** `feat: implement GitHub OAuth JWT cookies and profile`
-
-## Phase 4 · Creator studio and permissions
-
-Sign in as account A, opt in to creator status, and create a future free session. Publish/unpublish it, change its description, then create a throwaway session and delete it. Use another GitHub account to check that session ownership cannot be bypassed by changing the URL/UUID. Read require_creator, the ownership queryset, serializer allowlists and CreatorBookings.
-
-**Acceptance:** users cannot create sessions until opting in; creators can manage only their own sessions; drafts stay out of the public catalog; validation rejects negative price, zero capacity and past start time.
-
-**Suggested commit:** `feat: add owner-scoped creator session management`
-
-## Phase 5 · Free booking and dashboards
-
-Use account B to book account A’s free session. Click Book now again: there should still be one active booking. Book all seats from different users; another booking must fail. Compare account B’s My space with account A’s creator booking overview. Review transaction.atomic, select_for_update and the active-booking unique constraint.
-
-Run `docker compose exec -e TESTING=true backend pytest -q`. This runs against Compose PostgreSQL and includes two concurrent attempts for the last available seat. The SQLite-only local suite skips that test deliberately.
-
-**Acceptance:** no overbooking; no self-booking; no duplicate active booking; private booking visibility; time/price locked while seats are reserved; capacity cannot drop below occupied seats; sessions with history cannot be deleted.
-
-**Suggested commit:** `feat: add atomic booking and role-specific dashboards`
-
-## Phase 6 · Razorpay test payments bonus
-
-Add the Razorpay test keys as shown in README. Publish a new paid session, then book it using a different account and a test card. Compare the pending booking before payment with the confirmed one after it. Close the payment window once and resume from My space. Review payments.py, services.py, VerifyPayment and tests/test_payments.py.
-
-**Acceptance:** client cannot set price; a browser result without a valid signature never confirms; unpaid or mismatched payments cannot confirm; repeated confirmations have one effect; expired holds release inventory; a late payment with no seat requests a test refund.
-
-**Suggested commit:** `feat: integrate Razorpay test payments`
-
-## Phase 7 · Private MinIO uploads bonus
-
-Upload a JPEG, PNG or WebP image through profile and session forms. Inspect that stored names are UUIDs rather than original filenames. Verify the returned presigned URL displays through Nginx. Try a text file renamed to .jpg, an oversized image and an image key from another user. Review storage.py, Upload, init_storage.py and the proxy bucket location.
-
-**Acceptance:** valid uploads display; credentials never appear in frontend; invalid content fails; image references are owner-scoped; objects are not anonymously listed/read without a signature; proxy path and Host preservation allow signature validation.
-
-**Suggested commit:** `feat: add validated private MinIO image uploads`
-
-## Phase 8 · Rate limits, security, verification and delivery
-
-Review SECURITY.md, throttle.py and proxy limits. Run tests and frontend build. Confirm the 429 test passes. Complete keyboard navigation and a 390px mobile check, including create/edit forms and dashboard. Run Django deployment checks in your actual HTTPS environment if deploying publicly. Read the limitations in SECURITY.md and TEST_REPORT.md before describing the project.
-
-```bash
-docker compose exec -e TESTING=true backend pytest -q
-docker compose exec backend python manage.py check
-cd frontend
-npm ci
-npm test
-npm run build
-```
-
-Create a GitHub repository; commit source, migrations, requirements.txt, package-lock.json, Compose, .env.example, README, docs and tests. Do not commit .env, virtualenvs, node_modules, database files or real credentials. If deploying, configure DNS/TLS and provider callbacks first, then run the full demo on the deployed URL. Deployment itself needs your account/target.
-
-**Acceptance:** requirements checklist completed, real provider checks recorded, repository link ready, setup works from a clean clone, demo video shows both accounts and all bonuses.
-
-**Suggested commit:** `test: document security and verify complete marketplace`
-
-## Suggested 3–5 minute demonstration
-
-- 30 seconds: catalog, responsive layout, filtering and detail.
-- 45 seconds: GitHub login, profile, creator opt-in.
-- 60 seconds: publish a session with an image, then book as the second account.
-- 45 seconds: user/creator dashboards and owner-only editing.
-- 60 seconds: Razorpay test payment and confirmation, security and Docker structure.
-
-Mark configuration/integration checks honestly. A mock test passing does not mean a real provider account is configured.
+`node scripts/e2e.mjs` runs most of these against the running stack. [TEST_REPORT.md](TEST_REPORT.md) records the results.
