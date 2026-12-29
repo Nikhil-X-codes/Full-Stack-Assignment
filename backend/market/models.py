@@ -18,7 +18,7 @@ class Session(models.Model):
     starts_at = models.DateTimeField(db_index=True)
     duration_minutes = models.PositiveIntegerField(default=60)
     capacity = models.PositiveIntegerField(default=10)
-    price_cents = models.PositiveIntegerField(default=0)
+    price_paise = models.PositiveIntegerField(default=0)
     image_key = models.CharField(max_length=255, blank=True)
     published = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -32,14 +32,15 @@ class Booking(models.Model):
     user = models.ForeignKey(User, on_delete=models.PROTECT, related_name='bookings')
     session = models.ForeignKey(Session, on_delete=models.PROTECT, related_name='bookings')
     status = models.CharField(max_length=15, choices=[('pending','Pending payment'),('confirmed','Confirmed'),('cancelled','Cancelled'),('expired','Expired')])
-    amount_cents = models.PositiveIntegerField(default=0)
+    amount_paise = models.PositiveIntegerField(default=0)
     hold_until = models.DateTimeField(null=True)
-    checkout_id = models.CharField(max_length=255, blank=True, db_index=True)
+    order_id = models.CharField(max_length=255, blank=True, db_index=True)
+    payment_id = models.CharField(max_length=255, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
     class Meta:
         ordering = ['-created_at']
         constraints = [models.UniqueConstraint(fields=['user','session'], condition=Q(status__in=['pending','confirmed']), name='one_active_booking')]
 
-class StripeEvent(models.Model):
+class PaymentEvent(models.Model):
     event_id = models.CharField(max_length=255, primary_key=True)
     created_at = models.DateTimeField(auto_now_add=True)

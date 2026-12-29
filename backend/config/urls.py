@@ -14,5 +14,6 @@ urlpatterns=[path('api/health/',views.health),
  path('api/bookings/',views.MyBookings.as_view()),
  path('api/creator/bookings/',views.CreatorBookings.as_view()),
  path('api/uploads/',views.Upload.as_view()),
- path('api/payments/webhook/',views.StripeWebhook.as_view()),
+ path('api/payments/verify/',views.VerifyPayment.as_view()),
+ path('api/payments/webhook/',views.RazorpayWebhook.as_view()),
  path('api/',include(router.urls))]

@@ -28,8 +28,10 @@ All paths are relative to the ahoum-marketplace folder inside the ZIP.
 | `backend/market/management/commands/init_storage.py` | Management command / package |
 | `backend/market/management/commands/seed_demo.py` | Management command / package |
 | `backend/market/migrations/0001_initial.py` | Committed database migration |
+| `backend/market/migrations/0002_razorpay_inr.py` | Committed database migration |
 | `backend/market/migrations/__init__.py` | Committed database migration |
 | `backend/market/models.py` | Backend application source |
+| `backend/market/payments.py` | Razorpay client and signature checks |
 | `backend/market/serializers.py` | Backend application source |
 | `backend/market/services.py` | Backend application source |
 | `backend/market/storage.py` | Backend application source |
@@ -39,6 +41,7 @@ All paths are relative to the ahoum-marketplace folder inside the ZIP.
 | `backend/requirements.txt` | Build, dependencies or infrastructure configuration |
 | `backend/tests/conftest.py` | Backend test suite / fixtures |
 | `backend/tests/test_market.py` | Backend test suite / fixtures |
+| `backend/tests/test_payments.py` | Razorpay payment tests |
 | `backend/tests/test_regressions.py` | Edge cases found while running the full stack |
 | `compose.yaml` | Multi-container infrastructure |
 | `docs/API.md` | Documentation / original assignment |
@@ -59,6 +62,7 @@ All paths are relative to the ahoum-marketplace folder inside the ZIP.
 | `frontend/src/api.js` | Frontend application, styles or tests |
 | `frontend/src/api.test.js` | Frontend application, styles or tests |
 | `frontend/src/main.jsx` | Frontend application, styles or tests |
+| `frontend/src/razorpay.js` | Opens Razorpay Checkout and confirms the result |
 | `frontend/src/styles.css` | Frontend application, styles or tests |
 | `frontend/src/test-setup.js` | Frontend application, styles or tests |
 | `frontend/vite.config.js` | Build, dependencies or infrastructure configuration |

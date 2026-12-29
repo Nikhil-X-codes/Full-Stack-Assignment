@@ -49,7 +49,7 @@ jobs:
     # Starts every container the way a reviewer would, then drives it through the proxy.
     runs-on: ubuntu-latest
     env:
-      STRIPE_WEBHOOK_SECRET: whsec_ci_only
+      RAZORPAY_WEBHOOK_SECRET: ci-only-webhook-secret
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

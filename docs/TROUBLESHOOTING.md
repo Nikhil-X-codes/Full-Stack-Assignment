@@ -8,9 +8,9 @@
 | Login redirects but cookies disappear | Use localhost:8080 consistently. Set COOKIE_SECURE=false only for local HTTP; true requires HTTPS. |
 | CSRF 403 | Reload through the same origin so /auth/config/ sets the cookie. Do not disable CSRF. Use the CSRF cookie value in X-CSRFToken for manual API requests. |
 | 429 while testing login | Wait one minute; the edge has a 15-request auth burst. Avoid aggressive auth polling. |
-| Paid session says unavailable | Set sk_test_ key, never a live key; recreate backend after env changes. |
-| Paid booking remains pending | Keep Stripe CLI listening; set the printed whsec secret, recreate backend, and inspect delivery errors. Success redirect alone is insufficient. |
-| Stripe CLI changed secret | Update .env and recreate backend. Secrets can differ for each listener/account. |
+| Paid session says unavailable | Set both Razorpay values; the key ID must start with `rzp_test_`. Recreate backend after env changes. |
+| Paid booking remains pending | Click Complete payment in My space, then Book now. A payment that already succeeded is found and confirmed. |
+| Payment window does not open | Allow checkout.razorpay.com in ad blockers, and confirm the key ID and secret belong together. |
 | Upload 413 or 400 | Use a genuine JPEG/PNG/WebP ≤5 MB and ≤20 megapixels. SVG and arbitrary files are intentionally unsupported. |
 | Uploaded image 403 | S3_PUBLIC_ENDPOINT must match browser origin exactly and have no /storage suffix. Keep bucket ahoum-images or update proxy location. Preserve Host and request path. |
 | MinIO startup error | Inspect backend/minio logs. Check MINIO_ROOT_PASSWORD length and persisted bucket credentials. init_storage retries startup for up to about 30 seconds. |

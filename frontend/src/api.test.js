@@ -9,5 +9,5 @@ describe('API client',()=>{
  it('reports rate limiting clearly',async()=>{fetch.mockResolvedValue(response(429,{}));await expect(api('/uploads/')).rejects.toThrow('wait a minute');});
  it('keeps multipart boundary browser-managed',async()=>{fetch.mockResolvedValue(response(201,{}));await api('/uploads/',{method:'POST',body:new FormData()});expect(fetch.mock.calls[0][1].headers['Content-Type']).toBeUndefined();});
  it('does not refresh indefinitely',async()=>{fetch.mockResolvedValue(response(401,{detail:'Please sign in again.'}));await expect(api('/profile/')).rejects.toThrow('Please sign in again.');expect(fetch).toHaveBeenCalledTimes(2);});
- it('formats integer cents',()=>{expect(money(0)).toBe('Free');expect(money(1500)).toBe('$15.00');});
+ it('formats integer paise',()=>{expect(money(0)).toBe('Free');expect(money(49900)).toBe('₹499.00');expect(money(10000000)).toBe('₹1,00,000.00');});
 });

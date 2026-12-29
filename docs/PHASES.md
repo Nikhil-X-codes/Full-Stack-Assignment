@@ -8,7 +8,7 @@ The code for every phase is already included. Follow these phases to understand 
 
 Read compose.yaml, .env.example, nginx/default.conf and the two Dockerfiles. Install Docker Desktop, extract the project, copy .env.example to .env, and run `docker compose up --build`. Open http://localhost:8080. Watch `docker compose ps` and `docker compose logs backend`. Explain why only the reverse proxy publishes a port and why the frontend has a separate Nginx container.
 
-**Acceptance:** all six services are running; backend is healthy; /api/health/ returns 200; catalog shows four samples; refreshing a client route loads the SPA. No GitHub/Stripe keys are needed yet.
+**Acceptance:** all six services are running; backend is healthy; /api/health/ returns 200; catalog shows four samples; refreshing a client route loads the SPA. No GitHub/Razorpay keys are needed yet.
 
 **Suggested commit:** `chore: bootstrap React Django PostgreSQL and Compose`
 
@@ -46,13 +46,13 @@ Run `docker compose exec -e TESTING=true backend pytest -q`. This runs against C
 
 **Suggested commit:** `feat: add atomic booking and role-specific dashboards`
 
-## Phase 6 · Stripe test Checkout bonus
+## Phase 6 · Razorpay test payments bonus
 
-Configure the Stripe test key and CLI webhook as shown in README. Publish a new paid session, then book it using a different account. Complete Stripe-hosted test Checkout. Inspect a pending booking before payment and confirmed booking after the signed webhook. Retry the event delivery to verify deduplication. Try an abandoned Checkout and wait for expiry. Review services.py, StripeWebhook and the payment tests.
+Add the Razorpay test keys as shown in README. Publish a new paid session, then book it using a different account and a test card. Compare the pending booking before payment with the confirmed one after it. Close the payment window once and resume from My space. Review payments.py, services.py, VerifyPayment and tests/test_payments.py.
 
-**Acceptance:** client cannot set price; return URL never confirms by itself; bad signatures rejected; unpaid/mismatched events cannot confirm; duplicate paid event has one effect; expired holds release inventory; late paid event with no seat requests a test refund.
+**Acceptance:** client cannot set price; a browser result without a valid signature never confirms; unpaid or mismatched payments cannot confirm; repeated confirmations have one effect; expired holds release inventory; a late payment with no seat requests a test refund.
 
-**Suggested commit:** `feat: integrate Stripe test Checkout and signed webhooks`
+**Suggested commit:** `feat: integrate Razorpay test payments`
 
 ## Phase 7 · Private MinIO uploads bonus
 
@@ -87,6 +87,6 @@ Create a GitHub repository; commit source, migrations, requirements.txt, package
 - 45 seconds: GitHub login, profile, creator opt-in.
 - 60 seconds: publish a session with an image, then book as the second account.
 - 45 seconds: user/creator dashboards and owner-only editing.
-- 60 seconds: Stripe test Checkout, webhook confirmation, security and Docker structure.
+- 60 seconds: Razorpay test payment and confirmation, security and Docker structure.
 
 Mark configuration/integration checks honestly. A mock test passing does not mean a real provider account is configured.

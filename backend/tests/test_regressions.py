@@ -2,10 +2,8 @@
 from datetime import timedelta
 import pytest
 from django.utils import timezone
-from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
-from market.models import Booking
-from market.services import process_event, reserve
+from market.services import reserve
 
 pytestmark = pytest.mark.django_db
 
@@ -64,21 +62,13 @@ def test_attendee_and_owner_can_open_unpublished_session(creator_client, member_
     assert APIClient().get(url(session)).status_code == 404
 
 
-def test_webhook_with_malformed_booking_id_is_rejected_cleanly():
-    event = {'id': 'evt_bad', 'type': 'checkout.session.completed',
-             'data': {'object': {'id': 'cs', 'metadata': {'booking_id': 'not-a-uuid'}}}}
-    with pytest.raises(ValidationError):
-        process_event(event)
-    assert Booking.objects.count() == 0
-
-
 def test_expired_login_on_creator_list_answers_401_so_client_refreshes():
     assert APIClient().get('/api/sessions/?mine=true').status_code == 401
 
 
-def test_price_below_stripe_minimum_is_rejected(creator_client, session):
-    assert creator_client.patch(url(session), {'price_cents': 49}, format='json').status_code == 400
-    assert creator_client.patch(url(session), {'price_cents': 50}, format='json').status_code == 200
+def test_price_below_provider_minimum_is_rejected(creator_client, session):
+    assert creator_client.patch(url(session), {'price_paise': 99}, format='json').status_code == 400
+    assert creator_client.patch(url(session), {'price_paise': 100}, format='json').status_code == 200
 
 
 def test_attendee_seat_count_is_not_inflated_by_visibility_rule(member_client, member, other, session):

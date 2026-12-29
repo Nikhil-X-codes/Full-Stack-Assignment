@@ -1,101 +1,107 @@
 from datetime import timedelta
-from django.conf import settings
-from django.core.exceptions import ValidationError as InvalidValue
+
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
-from rest_framework.exceptions import ValidationError, PermissionDenied
-from rest_framework.exceptions import APIException
-import stripe
-stripe.default_http_client = stripe.RequestsClient(timeout=10)
-stripe.max_network_retries = 1
-from .models import Session, Booking, StripeEvent
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
-class ProviderUnavailable(APIException):
-    status_code = 503
-    default_detail = 'Payment provider unavailable. Please retry shortly.'
+from . import payments
+from .models import Booking, PaymentEvent, Session
+
+HOLD = timedelta(minutes=30)
+
 
 def active_filter():
     return Q(status='confirmed') | Q(status='pending', hold_until__gt=timezone.now())
 
+
 def occupied(session):
     return session.bookings.filter(active_filter()).count()
+
 
 def expire_holds(session):
     session.bookings.filter(status='pending', hold_until__lte=timezone.now()).update(status='expired')
 
+
 @transaction.atomic
 def reserve(user, session_id):
+    """Confirm a free place, or hold a paid one with a Razorpay order attached."""
     session = Session.objects.select_for_update().get(pk=session_id)
     if not session.published or session.starts_at <= timezone.now():
         raise ValidationError('This session is not available for booking.')
     if session.creator_id == user.pk:
         raise PermissionDenied('You cannot book your own session.')
     expire_holds(session)
-    old = session.bookings.filter(user=user).filter(active_filter()).first()
-    if old:
-        if old.status == 'confirmed': return old, None
-        if old.checkout_id:
-            try:
-                checkout = stripe.checkout.Session.retrieve(old.checkout_id, api_key=settings.STRIPE_SECRET_KEY)
-                return old, checkout.url
-            except stripe.StripeError as exc:
-                raise ProviderUnavailable() from exc
-        raise ValidationError('Booking in progress. Please retry.')
+    existing = session.bookings.filter(user=user).filter(active_filter()).first()
+    if existing:
+        return existing
     if occupied(session) >= session.capacity:
         raise ValidationError('This session is full.')
-    if session.price_cents and not settings.STRIPE_SECRET_KEY.startswith('sk_test_'):
-        raise ProviderUnavailable('Stripe test mode has not been configured. Free sessions remain available.')
-    booking = Booking.objects.create(user=user, session=session, amount_cents=session.price_cents,
-        status='pending' if session.price_cents else 'confirmed',
-        hold_until=timezone.now()+timedelta(minutes=31) if session.price_cents else None)
-    if not session.price_cents: return booking, None
-    try:
-        checkout = stripe.checkout.Session.create(api_key=settings.STRIPE_SECRET_KEY,
-            idempotency_key=f'booking-{booking.pk}', mode='payment', payment_method_types=['card'],
-            line_items=[{'price_data':{'currency':'usd','unit_amount':booking.amount_cents,
-                'product_data':{'name':session.title}},'quantity':1}],
-            client_reference_id=str(booking.pk), metadata={'booking_id':str(booking.pk)},
-            expires_at=int((timezone.now()+timedelta(minutes=30)).timestamp()),
-            success_url=settings.APP_ORIGIN+'/dashboard?payment=success',
-            cancel_url=settings.APP_ORIGIN+'/dashboard?payment=cancelled')
-    except stripe.StripeError as exc:
-        raise ProviderUnavailable() from exc
-    booking.checkout_id = checkout.id
-    booking.save(update_fields=['checkout_id'])
-    return booking, checkout.url
+    paid = session.price_paise > 0
+    booking = Booking.objects.create(
+        user=user, session=session, amount_paise=session.price_paise,
+        status='pending' if paid else 'confirmed',
+        hold_until=timezone.now() + HOLD if paid else None)
+    if paid:
+        # A provider failure rolls the reservation back; an unpaid order is harmless.
+        booking.order_id = payments.create_order(booking)['id']
+        booking.save(update_fields=['order_id'])
+    return booking
+
 
 @transaction.atomic
-def process_event(event):
-    kind = event['type']
-    if kind not in ('checkout.session.completed','checkout.session.expired'):
-        return
-    data = event['data']['object']
-    bid = data.get('metadata',{}).get('booking_id')
-    if not bid: return
+def settle(order_id, payment, event_id=None):
+    """Apply a captured payment exactly once, whichever of the browser or webhook arrives first."""
+    initial = Booking.objects.only('session_id').filter(order_id=order_id).first() if order_id else None
+    if not initial:
+        raise NotFound('Unknown payment order.')
     # Lock session first everywhere to maintain a consistent lock order.
-    try: initial = Booking.objects.only('session_id').get(pk=bid)
-    except (Booking.DoesNotExist, InvalidValue, ValueError): raise ValidationError('Unknown booking.')
     session = Session.objects.select_for_update().get(pk=initial.session_id)
-    booking = Booking.objects.select_for_update().get(pk=bid)
-    if StripeEvent.objects.filter(pk=event['id']).exists(): return
-    if data['id'] != booking.checkout_id:
-        raise ValidationError('Checkout does not match booking.')
-    if kind == 'checkout.session.expired':
-        if booking.status == 'pending':
-            booking.status='expired'; booking.save(update_fields=['status'])
-    elif data.get('payment_status') == 'paid':
-        if data.get('amount_total') != booking.amount_cents or data.get('currency') != 'usd':
-            raise ValidationError('Payment amount or currency mismatch.')
-        if booking.status != 'confirmed':
-            # Late webhooks can arrive after inventory was reused. Refund instead of overselling.
-            others = session.bookings.exclude(pk=booking.pk).filter(active_filter()).count()
-            if others >= session.capacity or session.starts_at <= timezone.now():
-                try:
-                    stripe.Refund.create(payment_intent=data['payment_intent'], api_key=settings.STRIPE_SECRET_KEY,
-                        idempotency_key=f'capacity-refund-{booking.pk}')
-                except stripe.StripeError as exc: raise ProviderUnavailable() from exc
-                booking.status='cancelled'
-            else: booking.status='confirmed'
-            booking.save(update_fields=['status'])
-    StripeEvent.objects.create(event_id=event['id'])
+    if event_id:
+        _, new = PaymentEvent.objects.get_or_create(event_id=event_id)
+        if not new:
+            return Booking.objects.get(pk=initial.pk)
+    expire_holds(session)
+    booking = Booking.objects.select_for_update().get(pk=initial.pk)
+    if payment.get('order_id') != booking.order_id:
+        raise ValidationError('Payment does not match this booking.')
+    if payment.get('amount') != booking.amount_paise or payment.get('currency') != payments.CURRENCY:
+        raise ValidationError('Payment amount or currency mismatch.')
+    if payment.get('status') != 'captured' or payment.get('amount_refunded'):
+        raise ValidationError('Payment is not complete.')
+    if booking.payment_id:
+        return booking  # Already confirmed or refunded.
+    # A late payment can arrive after the hold lapsed: refund rather than oversell or double-book.
+    others = session.bookings.exclude(pk=booking.pk).filter(active_filter())
+    unavailable = (others.count() >= session.capacity or others.filter(user=booking.user_id).exists()
+                   or session.starts_at <= timezone.now())
+    if unavailable:
+        payments.refund(payment['id'], booking)
+    booking.status = 'cancelled' if unavailable else 'confirmed'
+    booking.payment_id = payment['id']
+    booking.save(update_fields=['status', 'payment_id'])
+    return booking
+
+
+def verify_checkout(user, order_id, payment_id, signature):
+    """Confirm the result returned by the browser. Only the signed, re-fetched payment is trusted."""
+    booking = Booking.objects.filter(user=user, order_id=order_id).first() if order_id else None
+    if not booking:
+        raise NotFound('Unknown payment order.')
+    if not payments.checkout_signature_valid(booking.order_id, payment_id, signature):
+        raise ValidationError('Payment signature could not be verified.')
+    if booking.payment_id == payment_id:
+        return booking
+    return settle(booking.order_id, payments.capture(payments.fetch_payment(payment_id)))
+
+
+def recover_payment(user, session_id):
+    """Pick up a payment that succeeded while the browser closed before confirming it."""
+    booking = (Booking.objects.filter(user=user, session_id=session_id, payment_id='', status__in=['pending', 'expired'])
+               .exclude(order_id='').order_by('-created_at').first())
+    if not booking:
+        return
+    for payment in payments.order_payments(booking.order_id):
+        if payment.get('status') in ('authorized', 'captured') and not payment.get('amount_refunded'):
+            settle(booking.order_id, payments.capture(payment))
+            return

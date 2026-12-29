@@ -25,19 +25,19 @@ class SessionSerializer(serializers.ModelSerializer):
     seats_left = serializers.SerializerMethodField()
     class Meta:
         model = Session
-        fields = ['id','title','description','category','starts_at','duration_minutes','capacity','price_cents',
+        fields = ['id','title','description','category','starts_at','duration_minutes','capacity','price_paise',
                   'image_key','image_url','published','creator_id','creator_name','seats_left']
         read_only_fields = ['id','creator_id','creator_name','image_url','seats_left']
         extra_kwargs = {'capacity':{'min_value':1,'max_value':1000},'duration_minutes':{'min_value':5,'max_value':480},
-                        'price_cents':{'min_value':0,'max_value':1000000}}
+                        'price_paise':{'min_value':0,'max_value':10_000_000}}
     def get_image_url(self,obj): return image_url(obj.image_key)
     def get_seats_left(self,obj):
         if hasattr(obj,'occupied'): return max(0,obj.capacity-obj.occupied)
         from .services import occupied
         return max(0,obj.capacity-occupied(obj))
-    def validate_price_cents(self,value):
-        if 0 < value < 50:
-            raise serializers.ValidationError('Use 0 for a free session, or at least 50 cents (the Stripe minimum).')
+    def validate_price_paise(self,value):
+        if 0 < value < 100:
+            raise serializers.ValidationError('Use 0 for a free session, or at least ₹1 (the Razorpay minimum).')
         return value
     def validate_image_key(self,value): return owned_key(value,self.context['request'].user)
     def validate(self,attrs):
@@ -57,6 +57,6 @@ class BookingSerializer(serializers.ModelSerializer):
     status = serializers.SerializerMethodField()
     class Meta:
         model = Booking
-        fields = ['id','session','status','amount_cents','hold_until','created_at']
+        fields = ['id','session','status','amount_paise','hold_until','created_at']
     def get_status(self,obj):
         return 'expired' if obj.status=='pending' and obj.hold_until <= timezone.now() else obj.status

@@ -17,6 +17,6 @@ export async function api(path, options={}, retry=true) {
  }
  return data;
 }
-export const money=cents=>cents===0?'Free':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
+export const money=paise=>paise===0?'Free':new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(paise/100);
 export const date=value=>new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));
 export async function upload(file) {const body=new FormData();body.append('file',file);return api('/uploads/',{method:'POST',body});}

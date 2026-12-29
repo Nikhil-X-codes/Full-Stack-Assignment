@@ -1,8 +1,9 @@
 # Official setup references
 
 - [GitHub OAuth App authorization flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)
-- [Stripe Checkout fulfillment and webhook handling](https://docs.stripe.com/checkout/fulfillment)
-- [Stripe testing](https://docs.stripe.com/testing)
+- [Razorpay Standard Checkout](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/)
+- [Razorpay webhooks](https://razorpay.com/docs/webhooks/validate-test/)
+- [Razorpay test cards](https://razorpay.com/docs/payments/payments/test-card-details/)
 - [Django deployment checklist](https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/)
 - [Docker Compose](https://docs.docker.com/compose/)
 

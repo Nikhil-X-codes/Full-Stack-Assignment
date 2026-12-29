@@ -1,4 +1,4 @@
-import io, secrets, time, uuid
+import hashlib, io, json, re, secrets, time, uuid
 from urllib.parse import urlencode
 from django.conf import settings
 from django.db import transaction, connection
@@ -12,15 +12,17 @@ from rest_framework import generics, viewsets, status
 from rest_framework.decorators import action, api_view, permission_classes, authentication_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.exceptions import NotAuthenticated, PermissionDenied, ValidationError
+from rest_framework.exceptions import NotAuthenticated, NotFound, PermissionDenied, ValidationError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
-import requests, stripe
+import requests
 from botocore.exceptions import BotoCoreError, ClientError
+from . import payments
 from .models import User, Session, Booking
 from .serializers import ProfileSerializer, SessionSerializer, BookingSerializer
 from .auth import enforce_csrf, set_tokens
-from .services import reserve, occupied, expire_holds, process_event, ProviderUnavailable
+from .payments import ProviderUnavailable
+from .services import reserve, occupied, expire_holds, recover_payment, settle, verify_checkout
 from .storage import client
 
 def require_creator(user):
@@ -39,7 +41,7 @@ class AuthConfig(generics.GenericAPIView):
     permission_classes = [AllowAny]
     def get(self,request):
         return Response({'github_enabled':bool(settings.GITHUB_CLIENT_ID and settings.GITHUB_CLIENT_SECRET),
-                         'payments_enabled':settings.STRIPE_SECRET_KEY.startswith('sk_test_')})
+                         'payments_enabled':payments.enabled()})
 
 class GithubStart(generics.GenericAPIView):
     authentication_classes = []
@@ -170,7 +172,7 @@ class SessionViewSet(viewsets.ModelViewSet):
         if serializer.validated_data.get('capacity',session.capacity)<count:
             raise ValidationError({'capacity':'Cannot reduce below reserved seats.'})
         if count:
-            protected=('starts_at','duration_minutes','price_cents')
+            protected=('starts_at','duration_minutes','price_paise')
             if any(k in serializer.validated_data and serializer.validated_data[k]!=getattr(session,k) for k in protected):
                 raise ValidationError('Time, duration and price cannot change while bookings are active.')
         serializer.instance=session
@@ -184,8 +186,14 @@ class SessionViewSet(viewsets.ModelViewSet):
     @action(detail=True,methods=['post'],permission_classes=[IsAuthenticated],throttle_scope='booking')
     def book(self,request,pk=None):
         session=self.get_object()
-        booking,url=reserve(request.user,session.pk)
-        return Response({'booking':BookingSerializer(booking).data,'checkout_url':url},status=200)
+        recover_payment(request.user,session.pk)
+        booking=reserve(request.user,session.pk)
+        checkout=None
+        if booking.status=='pending':
+            checkout={'key':settings.RAZORPAY_KEY_ID,'order_id':booking.order_id,'amount':booking.amount_paise,
+                      'currency':payments.CURRENCY,'description':session.title,'name':request.user.display_name,
+                      'expires_at':booking.hold_until}
+        return Response({'booking':BookingSerializer(booking).data,'checkout':checkout},status=200)
 
 class MyBookings(generics.ListAPIView):
     serializer_class=BookingSerializer
@@ -206,7 +214,7 @@ class CreatorBookings(generics.ListAPIView):
         page=self.paginate_queryset(self.get_queryset())
         return self.get_paginated_response([{'id':str(b.pk),'attendee':b.user.display_name,
             'session_title':b.session.title,'status':'expired' if b.status=='pending' and b.hold_until<=timezone.now() else b.status,
-            'amount_cents':b.amount_cents} for b in page])
+            'amount_paise':b.amount_paise} for b in page])
 
 class Upload(generics.GenericAPIView):
     throttle_scope='upload'
@@ -232,17 +240,34 @@ class Upload(generics.GenericAPIView):
             raise ProviderUnavailable('Image storage is unavailable. Please retry.')
         return Response({'key':key},status=201)
 
-class StripeWebhook(generics.GenericAPIView):
+class VerifyPayment(generics.GenericAPIView):
+    throttle_scope='booking'
+    def post(self,request):
+        fields=[request.data.get(k) for k in ('razorpay_order_id','razorpay_payment_id','razorpay_signature')]
+        if not all(isinstance(f,str) and re.fullmatch(r'\w{1,255}',f,re.ASCII) for f in fields):
+            raise ValidationError('Incomplete payment details.')
+        return Response(BookingSerializer(verify_checkout(request.user,*fields)).data)
+
+class RazorpayWebhook(generics.GenericAPIView):
+    """Backup for browsers that close before confirming. Needs a public URL, so optional locally."""
     authentication_classes=[]
     permission_classes=[AllowAny]
     def post(self,request):
-        if not settings.STRIPE_WEBHOOK_SECRET:
+        if not settings.RAZORPAY_WEBHOOK_SECRET:
             return Response({'detail':'Webhook not configured.'},status=503)
-        try:
-            event=stripe.Webhook.construct_event(request.body,request.headers.get('Stripe-Signature',''),settings.STRIPE_WEBHOOK_SECRET).to_dict()
-        except (ValueError,stripe.SignatureVerificationError):
+        body=request.body
+        if not payments.webhook_signature_valid(body,request.headers.get('X-Razorpay-Signature','')):
             return Response({'detail':'Invalid webhook signature.'},status=400)
-        if event.get('livemode'):
-            return Response({'detail':'Only Stripe test events accepted.'},status=400)
-        process_event(event)
+        try:
+            event=json.loads(body)
+            if event.get('event') not in ('payment.captured','order.paid'):
+                return Response({'received':True})
+            payment=event['payload']['payment']['entity']
+            order_id=payment['order_id']
+        except (ValueError,KeyError,TypeError,AttributeError):
+            return Response({'detail':'Unexpected webhook payload.'},status=400)
+        try:
+            settle(order_id,payment,request.headers.get('X-Razorpay-Event-Id') or hashlib.sha256(body).hexdigest())
+        except NotFound:
+            pass # The account may take payments for other applications.
         return Response({'received':True})

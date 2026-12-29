@@ -4,17 +4,17 @@
 //   node scripts/e2e.mjs
 //
 // Real: Nginx, Django, PostgreSQL, Redis, MinIO, JWT cookies, CSRF, rate limits.
-// Not covered: GitHub's login page and Stripe's hosted Checkout, which need your
+// Not covered: GitHub's login page and Razorpay's payment window, which need your
 // accounts. Test users get their JWTs from `manage.py` inside the container, so
 // running this requires Docker access; the app itself has no login shortcut.
-// Set STRIPE_WEBHOOK_SECRET in the environment to include signed webhook checks.
+// Set RAZORPAY_WEBHOOK_SECRET in the environment to include signed webhook checks.
 // All records created here belong to e2e_* users and are removed at the end.
 import { execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { deflateSync, crc32 } from 'node:zlib';
 
 const ORIGIN = process.env.E2E_ORIGIN || 'http://localhost:8080';
-const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || '';
+const WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET || '';
 let failed = 0;
 
 function check(name, ok, detail = '') {
@@ -29,7 +29,7 @@ function django(code) {
 }
 
 const CLEANUP = `
-from market.models import User, Session, Booking, StripeEvent
+from market.models import User, Session, Booking, PaymentEvent
 from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
 from market.storage import client
 from django.conf import settings
@@ -41,7 +41,7 @@ for u in users:
 Booking.objects.filter(session__creator__in=users).delete()
 Session.objects.filter(creator__in=users).delete()
 OutstandingToken.objects.filter(user__in=users).delete()
-StripeEvent.objects.filter(event_id__startswith='evt_e2e_').delete()
+PaymentEvent.objects.filter(event_id__startswith='evt_e2e_').delete()
 users.delete()
 `;
 
@@ -80,7 +80,7 @@ const imageForm = (bytes, name) => { const f = new FormData(); f.append('file', 
 
 const inDays = (n) => new Date(Date.now() + n * 864e5).toISOString();
 const draft = (extra) => ({ title: 'E2E session', description: 'Created by the end-to-end check.', category: 'yoga',
-  starts_at: inDays(3), duration_minutes: 45, capacity: 2, price_cents: 0, published: true, ...extra });
+  starts_at: inDays(3), duration_minutes: 45, capacity: 2, price_paise: 0, published: true, ...extra });
 
 async function main() {
   console.log('\nPhase 1-2: stack and public catalog');
@@ -138,7 +138,7 @@ print(json.dumps(out))`));
   const hiddenPath = `/api/sessions/${hidden.data?.id}/`;
   check('draft hidden from public, visible to owner', (await guest.call(hiddenPath)).status === 404 && (await creator.call(hiddenPath)).status === 200);
   check('unbooked session can be deleted', (await creator.call(hiddenPath, { method: 'DELETE' })).status === 204);
-  const invalid = await Promise.all([{ price_cents: -1 }, { capacity: 0 }, { starts_at: inDays(-1) }]
+  const invalid = await Promise.all([{ price_paise: -1 }, { capacity: 0 }, { starts_at: inDays(-1) }]
     .map((bad) => creator.call('/api/sessions/', { method: 'POST', json: draft(bad) })));
   check('negative price, zero capacity, past start rejected', invalid.every((r) => r.status === 400));
 
@@ -151,7 +151,7 @@ print(json.dumps(out))`));
   const last = await creator.call('/api/sessions/', { method: 'POST', json: draft({ title: 'E2E last seat', capacity: 1 }) });
   const race = await Promise.all([alice, bob].map((b) => b.call(`/api/sessions/${last.data.id}/book/`, { method: 'POST' })));
   check('two users race for one seat: exactly one wins', race.map((r) => r.status).sort().join() === '200,400', race.map((r) => r.status).join());
-  check('booked price is locked', (await creator.call(path, { method: 'PATCH', json: { price_cents: 900 } })).status === 400);
+  check('booked price is locked', (await creator.call(path, { method: 'PATCH', json: { price_paise: 90000 } })).status === 400);
   check('booked session cannot be deleted', (await creator.call(path, { method: 'DELETE' })).status === 400);
   const mine = await alice.call('/api/bookings/?period=active');
   check('user sees upcoming booking', mine.data?.results.some((b) => b.id === first.data.booking.id));
@@ -164,29 +164,31 @@ Session.objects.filter(pk='${made.data.id}').update(starts_at=timezone.now()-tim
   check('started session moves to past bookings', (await alice.call('/api/bookings/?period=past')).data?.results.some((b) => b.id === first.data.booking.id));
 
   console.log('\nPhase 6: paid bookings');
-  const paid = await creator.call('/api/sessions/', { method: 'POST', json: draft({ title: 'E2E paid', price_cents: 1500 }) });
+  const paid = await creator.call('/api/sessions/', { method: 'POST', json: draft({ title: 'E2E paid', price_paise: 49900 }) });
   const config = (await guest.call('/api/auth/config/')).data;
   if (!config.payments_enabled) {
-    check('paid booking refused clearly without Stripe keys', (await alice.call(`/api/sessions/${paid.data.id}/book/`, { method: 'POST' })).status === 503);
+    check('paid booking refused clearly without Razorpay keys', (await alice.call(`/api/sessions/${paid.data.id}/book/`, { method: 'POST' })).status === 503);
   }
   if (WEBHOOK_SECRET) {
     const bookingId = django(`from market.models import Booking, Session, User
 from django.utils import timezone; from datetime import timedelta
 print(Booking.objects.create(user=User.objects.get(username='e2e_bob'), session=Session.objects.get(pk='${paid.data.id}'),
-  status='pending', amount_cents=1500, checkout_id='cs_e2e', hold_until=timezone.now()+timedelta(minutes=31)).pk)`);
+  status='pending', amount_paise=49900, order_id='order_e2e', hold_until=timezone.now()+timedelta(minutes=31)).pk)`);
     const send = (id, amount, secret = WEBHOOK_SECRET) => {
-      const body = JSON.stringify({ id, object: 'event', livemode: false, type: 'checkout.session.completed', data: { object: {
-        id: 'cs_e2e', object: 'checkout.session', metadata: { booking_id: bookingId }, payment_status: 'paid', amount_total: amount, currency: 'usd', payment_intent: 'pi_e2e' } } });
-      const t = Math.floor(Date.now() / 1000);
-      const v1 = createHmac('sha256', secret).update(`${t}.${body}`).digest('hex');
-      return new Browser().call('/api/payments/webhook/', { method: 'POST', body, headers: { 'content-type': 'application/json', 'stripe-signature': `t=${t},v1=${v1}` } });
+      const body = JSON.stringify({ entity: 'event', event: 'payment.captured', payload: { payment: { entity: {
+        id: 'pay_e2e', order_id: 'order_e2e', amount, currency: 'INR', status: 'captured', amount_refunded: 0 } } } });
+      const signature = createHmac('sha256', secret).update(body).digest('hex');
+      return new Browser().call('/api/payments/webhook/', { method: 'POST', body,
+        headers: { 'content-type': 'application/json', 'x-razorpay-signature': signature, 'x-razorpay-event-id': id } });
     };
     const statusNow = async () => (await bob.call('/api/bookings/')).data.results.find((b) => b.id === bookingId)?.status;
-    check('forged webhook rejected', (await send('evt_e2e_1', 1500, 'whsec_wrong')).status === 400 && (await statusNow()) === 'pending');
+    check('forged browser confirmation rejected', (await bob.call('/api/payments/verify/', { method: 'POST', json: {
+      razorpay_order_id: 'order_e2e', razorpay_payment_id: 'pay_e2e', razorpay_signature: '0'.repeat(64) } })).status === 400 && (await statusNow()) === 'pending');
+    check('forged webhook rejected', (await send('evt_e2e_1', 49900, 'wrong')).status === 400 && (await statusNow()) === 'pending');
     check('wrong amount rejected', (await send('evt_e2e_2', 1)).status === 400 && (await statusNow()) === 'pending');
-    check('signed payment confirms booking', (await send('evt_e2e_3', 1500)).status === 200 && (await statusNow()) === 'confirmed');
-    check('duplicate delivery is harmless', (await send('evt_e2e_3', 1500)).status === 200 && (await statusNow()) === 'confirmed');
-  } else console.log('SKIP  signed webhook checks (set STRIPE_WEBHOOK_SECRET)');
+    check('signed payment confirms booking', (await send('evt_e2e_3', 49900)).status === 200 && (await statusNow()) === 'confirmed');
+    check('duplicate delivery is harmless', (await send('evt_e2e_3', 49900)).status === 200 && (await statusNow()) === 'confirmed');
+  } else console.log('SKIP  signed webhook checks (set RAZORPAY_WEBHOOK_SECRET)');
 
   console.log('\nPhase 7: private image storage');
   const up = await creator.call('/api/uploads/', { method: 'POST', body: imageForm(png(), 'holiday photo.png') });

@@ -1,6 +1,6 @@
 # Ahoum · Sessions Marketplace
 
-A client-rendered React marketplace with Django REST Framework, PostgreSQL, GitHub OAuth and backend-issued JWTs. Includes all three assignment bonuses: Stripe **test-mode** Checkout, private MinIO image storage and rate limiting.
+A client-rendered React marketplace with Django REST Framework, PostgreSQL, GitHub OAuth and backend-issued JWTs. Includes all three assignment bonuses: Razorpay **test-mode** Checkout, private MinIO image storage and rate limiting.
 
 ## Start here
 
@@ -9,7 +9,7 @@ Prerequisites: Docker Desktop with Compose v2 (or Docker Engine + Compose), Git,
 ```bash
 # After extracting the ZIP, open a terminal inside ahoum-marketplace.
 cp .env.example .env
-# Add GitHub credentials; see OAuth setup below. Stripe credentials are optional for free sessions.
+# Add GitHub credentials; see OAuth setup below. Razorpay credentials are optional for free sessions.
 docker compose up --build
 ```
 
@@ -54,24 +54,28 @@ This is an **open creator marketplace**: all OAuth accounts begin as users. A si
 
 Sessions with booking history can be unpublished but cannot be deleted. Unpublishing hides a session from the catalog and stops new bookings; it does not cancel existing bookings. Cancellation and customer-requested refunds are outside this assignment. A late paid event with no remaining seat is automatically refunded in test mode.
 
-## Stripe test payments · bonus
+## Razorpay test payments · bonus
 
-1. Create/use a Stripe account in **test mode**. Add `STRIPE_SECRET_KEY=sk_test_...` to `.env`. Live keys are deliberately rejected.
-2. Install the Stripe CLI, authenticate it and forward events:
+1. Sign up at [dashboard.razorpay.com](https://dashboard.razorpay.com/signup) and switch the dashboard to **Test mode**.
+2. Go to **Account & Settings → API keys → Generate key**. The secret is shown only once.
+3. Put both values in `.env` and recreate the backend. Key IDs that do not start with `rzp_test_` are deliberately rejected.
 
 ```bash
-stripe login
-stripe listen --events checkout.session.completed,checkout.session.expired \
-  --forward-to http://localhost:8080/api/payments/webhook/
+# .env
+RAZORPAY_KEY_ID=rzp_test_...
+RAZORPAY_KEY_SECRET=...
+
+docker compose up -d --force-recreate backend
 ```
 
-3. Copy the printed `whsec_...` value into `STRIPE_WEBHOOK_SECRET`. Recreate backend with the command above; leave the CLI running.
-4. As a creator, publish a new session with price **15.00** (USD). Prices are stored as integer cents; the minimum paid price is $0.50, which is Stripe's own minimum.
-5. As a different user, click Book now. Complete hosted Checkout with Stripe test card **4242 4242 4242 4242**, a future expiry and any valid CVC. Do not use real card details.
-6. Check the webhook delivery/CLI output. The dashboard polls for up to one minute. Only a verified `checkout.session.completed` event with `payment_status=paid`, matching checkout ID, amount and currency confirms the booking. The return URL alone never confirms it.
-7. Close Checkout to test abandonment. A pending reservation holds a seat for 31 minutes; Stripe Checkout expires after 30 minutes, leaving a delivery grace period. Book again during the hold to resume the same Checkout. Holds expire logically without a scheduler; `cleanup` persists expired statuses.
+4. As a creator, publish a session with a price such as **₹499**. Prices are stored as integer paise; the minimum paid price is ₹1.
+5. As a different user, click **Book now** and pay in the Razorpay window with a [test card](https://razorpay.com/docs/payments/payments/test-card-details/), for example Visa **4100 2800 0000 1007** with any CVV and a future expiry. On the mock bank page, an OTP of 4 to 10 digits succeeds and a shorter one fails. The UPI ID `success@razorpay` also works. Never use real card details.
+6. The booking becomes confirmed. The browser's result is never trusted on its own: the backend checks Razorpay's signature with the key secret, fetches the payment from Razorpay, and compares the order, amount, currency and status.
+7. Close the window without paying to test abandonment. The place is held for 30 minutes; **Book now** or **Complete payment** resumes the same order. If the payment succeeded but the browser closed too early, the same button finds and confirms it.
 
-Amounts are calculated from the session on the server, captured on the booking and denominated in **USD**. Fees, payouts, tax, discounts, creator connected accounts and live payments are not implemented. This is a test integration, not a production billing system.
+No tunnel or command-line tool is needed locally. For a deployed site, also add a webhook as a backup for browsers that never return: point it at `https://your-domain/api/payments/webhook/`, select `payment.captured` and `order.paid`, and set the same secret in `RAZORPAY_WEBHOOK_SECRET`. Razorpay does not deliver webhooks to localhost.
+
+Amounts are calculated from the session on the server, captured on the booking and denominated in **INR**. Fees, payouts, tax, discounts and live payments are not implemented. This is a test integration, not a production billing system.
 
 ## MinIO uploads · bonus
 
