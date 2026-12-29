@@ -32,8 +32,8 @@ A web application where people sign in with GitHub, browse wellness sessions and
 You need Git and Docker with Compose v2 (Docker Desktop on Windows or macOS), and port 8080 free.
 
 ```bash
-git clone https://github.com/Nikhil-X-codes/ahoum-sessions-marketplace.git
-cd ahoum-sessions-marketplace
+git clone https://github.com/Nikhil-X-codes/Full-Stack-Assignment.git
+cd Full-Stack-Assignment
 cp .env.example .env          # PowerShell: Copy-Item .env.example .env
 docker compose up --build
 ```

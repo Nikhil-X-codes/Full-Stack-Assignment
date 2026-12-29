@@ -23,6 +23,6 @@ Source: [FullStack-Assignment.pdf](FullStack-Assignment.pdf), Ahoum SpiritualTec
 | Rate limiting bonus | Nginx + atomic shared Redis windows | Per-user and proxy limits checked on the running stack |
 | README/.env.example | Root setup and provider instructions | Included |
 | Security/phase guide | SECURITY.md, docs/PHASES.md | Included |
-| GitHub repository deliverable | github.com/Nikhil-X-codes/ahoum-sessions-marketplace | Source, history and CI workflow |
+| GitHub repository deliverable | github.com/Nikhil-X-codes/Full-Stack-Assignment | Source, history and CI workflow |
 
 A complete Razorpay test payment has not been recorded yet. See [TEST_REPORT.md](TEST_REPORT.md).
