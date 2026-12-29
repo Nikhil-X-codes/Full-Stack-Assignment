@@ -16,9 +16,9 @@ Checked 29 December 2026 on Windows 11 with Docker 29.9.3 and Compose 5.7.1. Onl
 | Proxy and per-user rate limits | Passed (part of the end-to-end check) |
 | Razorpay webhook handling | Passed with locally signed events |
 | Razorpay's real payment window loads under the site's security policy | Passed with a placeholder key; no payment made |
-| GitHub sign-in with a real account | **Not run**: needs OAuth App credentials |
+| GitHub sign-in and sign-out with a real account | Passed; login tokens are not readable by page scripts |
 | Razorpay test payment | **Not run**: needs Razorpay test keys |
-| GitHub Actions workflow | **Not run**: needs the repository to be pushed |
+| GitHub Actions workflow | **Not run yet**: runs on the first push |
 | Public deployment | Not done |
 
 The OAuth callback and Razorpay API calls are covered by tests that mock GitHub and Razorpay. In the end-to-end and browser checks, test users received their JWTs from `manage.py` inside the container; the application has no login shortcut.

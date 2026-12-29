@@ -9,7 +9,7 @@ Source: user-provided FullStack Assignment.pdf, Ahoum SpiritualTech Full-Stack D
 | PostgreSQL | Compose db + Django settings | Full suite passed on Compose PostgreSQL, including concurrency |
 | Separate frontend/backend/db/proxy | compose.yaml + Dockerfiles + nginx | All services started and healthy |
 | One-command startup | docker compose up --build | Started from defaults with no credentials |
-| OAuth + backend JWT | GitHub code flow + SimpleJWT | JWT cookies, CSRF and refresh checked end to end; GitHub mocked, live account check pending |
+| OAuth + backend JWT | GitHub code flow + SimpleJWT | JWT cookies, CSRF and refresh checked end to end; real GitHub sign-in checked |
 | User and creator roles | Explicit opt-in + creator/owner checks | Role/ownership tests |
 | Profile name/avatar | Profile API + dashboard + MinIO | Profile authorization/upload tests |
 | Public catalog and detail | Catalog filtering + detail route | API tests and browser walkthrough passed |
@@ -25,4 +25,4 @@ Source: user-provided FullStack Assignment.pdf, Ahoum SpiritualTech Full-Stack D
 | Security/phase guide | SECURITY.md, docs/PHASES.md | Included |
 | GitHub repository deliverable | Source and CI workflow ready to push | User must create/push repository; no fabricated URL |
 
-This table maps implementation, not awarded marks. GitHub sign-in and a Razorpay test payment must still be tested with your accounts before you describe the project as fully integration-tested. See TEST_REPORT.md.
+This table maps implementation, not awarded marks. A Razorpay test payment must still be made with your test keys before you describe the project as fully integration-tested. See TEST_REPORT.md.

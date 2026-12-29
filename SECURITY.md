@@ -44,7 +44,7 @@ Before exposing the app publicly:
 - Duplicate valid webhook fulfillment is serialized by the session lock and deduplicated in the database. Refund requests use a stable Razorpay idempotency key; operators must still reconcile provider/DB state after extended outages.
 - Razorpay and GitHub calls have ten-second timeouts. Order creation and refunds occur while holding the inventory lock, so a slow provider can delay other reservations for that session.
 - No customer cancellation/refund UI, creator payout flow, attendance links, notifications, taxes, fraud controls, multi-currency support, or automatic rescheduling exists. The assignment did not require these.
-- Infrastructure has no production TLS, high availability, backup scheduler or deployment target configured. GitHub and Razorpay tests use mocks; real sign-in and test payments still need the acceptance checks in docs/PHASES.md.
+- Infrastructure has no production TLS, high availability, backup scheduler or deployment target configured. GitHub and Razorpay tests use mocks; real test payments still need the acceptance checks in docs/PHASES.md.
 
 ## Reporting a vulnerability
 
